@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Podcast Picks</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Picks"><meta name="theme-color" content="#2f6f5e">
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--muted:#6b6a65;--card:#fff;--line:#e4e1da;--accent:#2f6f5e;--chip:#eef4f1;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--fg:#ecebe6;--muted:#a3a19a;--card:#1d1d1b;--line:#33322e;--accent:#7fc4ae;--chip:#22302b;--warn:#e0b45a}}
+body{margin:0 auto;padding:16px 16px 40px;max-width:560px;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,system-ui,sans-serif}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--muted);font-size:14px;margin:2px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;gap:10px;align-items:flex-start}
+.card .body{flex:1}.t{font-weight:650}.when{font-size:13px;color:var(--muted)}.sum{font-size:15px;margin-top:3px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 12px}
+button:disabled{opacity:.4;cursor:default}
+.card .acts{display:flex;flex-direction:column;gap:6px}
+.ep{margin:4px 0 8px}.show{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+ol{padding-left:22px;margin:0}ol li{margin:6px 0}.q{display:flex;gap:6px;align-items:center}.q span{flex:1}
+.q button{padding:4px 9px}li.now span{font-weight:650;color:var(--accent)}
+li.gone span{color:var(--muted)}.q .st{font-size:12px;color:var(--muted);font-style:normal}
+.card.done{opacity:.6}.card .tag{font-size:13px;color:var(--muted);padding-top:2px}
+.play{width:100%;margin-top:12px;font-size:17px;padding:12px;background:var(--accent);color:#fff;border-color:var(--accent)}
+@media (prefers-color-scheme:dark){.play,.ctl .pp{color:#141413}}
+.empty{color:var(--muted);font-size:14px}
+.player{position:sticky;bottom:0;margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.player .np{font-size:13px;color:var(--muted)}.player .nt{font-weight:650;margin:1px 0 8px}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--accent)}
+.times{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.ctl{display:flex;gap:8px;justify-content:space-between}.ctl button{flex:1;padding:10px 4px;font-size:15px}
+.ctl .pp{background:var(--accent);color:#fff;border-color:var(--accent);flex:1.3}
+.now{margin-top:10px;font-size:14px;color:var(--muted);min-height:1.4em}
+.lib{display:flex;gap:8px;margin:0 0 10px}.lib select{flex:1;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.msg{font-size:14px;color:var(--warn);min-height:0}
+.note{font-size:13px;color:var(--muted);margin-top:16px;border-left:3px solid var(--line);padding:4px 10px}
+</style></head><body>
+<h1>Podcast Picks</h1>
+<div class="sub" id="sub"></div>
+<div class="lib"><select id="eps" aria-label="Episode" hidden></select>
+  <button id="add">Add episode</button><input type="file" id="file" multiple accept=".mp3,.json,audio/mpeg,application/json" hidden></div>
+<div class="msg" id="msg"></div>
+
+<div class="ep"><div class="show" id="epshow"></div><div class="t" id="eptitle"></div><div class="when" id="epmeta"></div></div>
+<div id="segs"></div>
+
+<h2>Your listening order</h2>
+<ol id="queue"></ol>
+<div class="empty" id="qempty">Pick the segments you want. Only picked segments play.</div>
+<button class="play" id="play" disabled>Play my picks</button>
+<div class="now" id="now"></div>
+
+<div class="player" id="player" hidden>
+  <div class="np" id="np"></div><div class="nt" id="nt"></div>
+  <div class="prog"><i id="bar"></i></div>
+  <div class="times"><span id="tin">0:00</span><span id="tleft"></span></div>
+  <div class="ctl">
+    <button id="back" aria-label="Back 10 seconds">&#8634; 10</button>
+    <button id="pp" class="pp" aria-label="Pause">Pause</button>
+    <button id="fwd" aria-label="Forward 10 seconds">10 &#8635;</button>
+    <button id="next" aria-label="Next pick">Next &#9197;</button>
+  </div>
+</div>
+<audio id="a" preload="auto"></audio>
+<div class="note">Plays only your picks, as one continuous track, so the phone's lock-screen controls work too. Next ends the current pick for good. Times come from this exact audio file.</div>
+
+<script src="mp3slice.js"></script>
+<script>
+const a = document.getElementById("a"), $ = id => document.getElementById(id);
+// ONE decision per segment (product rule, 2026-11-28): Pick queues it, Skip rejects it, either way it leaves the
+// review list for good. A pick retires when it has played to its end OR when he presses Next during it
+// (product rule, 2026-11-29: choosing Next takes the current segment out of the queue).
+let EP = "ep", SRC = "episode.mp3"; const KEY = "zed-segment-choices/v2", sid = k => EP + ":" + k;
+let SEGS = [], queue = [], choices = {}, IDX = null, sess = null;
+// VISIBLE UNTIL HE CLOSES THE WINDOW (product rule, 2026-11-29): every decision is saved the moment he makes it,
+// so it is final once the page closes, but during this visit nothing disappears. A card he decided and a
+// pick that played or was skipped stay on screen, marked. Only what was settled BEFORE this visit is hidden.
+let SHOWN_CARDS = null, SHOWN_Q = [];
+let orders = {};   // listening order PER EPISODE, so a second episode never scrambles the first
+// Choices live in IndexedDB, NOT localStorage: the offline test killed the browser right after a Pick
+// and localStorage had not reached disk yet, so the choices were lost. iOS kills background apps the same
+// way. An IndexedDB transaction is on disk once it completes.
+function persist() { orders[EP] = queue; putState({ id: "__state__", schema: KEY, choices, orders }).then(() => { P.saved = (P.saved || 0) + 1; },e => msg("Could not save your choices: " + e.message)); }
+const dec = k => (choices[sid(k)] || {}).decision || "unreviewed";
+function decide(k, d) {
+  if (dec(k) !== "unreviewed") return;
+  choices[sid(k)] = { decision: d, at: new Date().toISOString() };
+  if (d === "pick") { queue.push(k); SHOWN_Q.push(k); }
+  persist(); render();
+}
+const stateOf = k => { const c = choices[sid(k)] || {}; return c.played ? (c.how === "next" ? "skipped with Next" : "played")
+  : c.decision === "skip" ? "removed" : "active"; };
+function retire(k, how) {
+  const c = choices[sid(k)]; if (!c || c.played) return;
+  c.played = new Date().toISOString(); c.how = how;
+  queue = queue.filter(x => x !== k); persist(); render(); ev("retired", { key: k, how });
+}
+const fmt = s => (s < 0 ? "-" : "") + Math.floor(Math.abs(s) / 60) + ":" + String(Math.floor(Math.abs(s) % 60)).padStart(2, "0");
+const seg = k => SEGS.find(s => s.key === k);
+const say = m => $("now").textContent = m;
+const P = window.__probe = { events: [], done: false, ms: {} };
+const ev = (type, extra) => P.events.push(Object.assign({ type, ct: +a.currentTime.toFixed(3), t: +performance.now().toFixed(1) }, extra));
+const inSess = k => !!sess && sess.chapters.some(c => c.key === k);
+
+function render() {
+  queue = queue.filter(k => seg(k) && dec(k) === "pick" && !choices[sid(k)].played);
+  if (!SHOWN_CARDS) { SHOWN_CARDS = new Set(SEGS.filter(s => dec(s.key) === "unreviewed").map(s => s.key)); SHOWN_Q = queue.slice(); }
+  const box = $("segs"); box.innerHTML = "";
+  const unrev = SEGS.filter(s => dec(s.key) === "unreviewed"), cards = SEGS.filter(s => SHOWN_CARDS.has(s.key));
+  $("epmeta").textContent = unrev.length ? unrev.length + " of " + SEGS.length + " segments to review" : "";
+  if (!cards.length) box.innerHTML = '<div class="empty">Nothing left to review.</div>';
+  for (const s of cards) {
+    const d = dec(s.key), c = document.createElement("div"); c.className = "card" + (d === "unreviewed" ? "" : " done"); c.dataset.k = s.key;
+    // Built with createElement/textContent only: package text never passes through an HTML parser
+    // (a review caught segment keys spliced into markup, which a crafted package could exploit).
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const body = el("div", "body");
+    body.append(el("div", "t", s.title), el("div", "when", fmt(s.end - s.start) + " long"), el("div", "sum", s.summary || ""));
+    c.appendChild(body);
+    if (d === "unreviewed") {
+      const acts = el("div", "acts");
+      for (const [dd, label] of [["pick", "Pick"], ["skip", "Skip"]]) {
+        const b = el("button", null, label); b.dataset.d = dd; b.dataset.k = s.key; b.onclick = () => decide(s.key, dd); acts.appendChild(b);
+      }
+      c.appendChild(acts);
+    } else c.appendChild(el("div", "tag", d === "pick" ? "Picked" : "Skipped"));
+    box.appendChild(c);
+  }
+  const ol = $("queue"); ol.innerHTML = "";
+  const cur = sess && chapterAt(a.currentTime);
+  SHOWN_Q.forEach((k, i) => {
+    const st = stateOf(k), li = document.createElement("li"), locked = st !== "active" || inSess(k);   // in the playing track: order is fixed
+    li.innerHTML = '<div class="q"><span></span><em class="st"></em><button data-act="up" aria-label="Move up">&#8593;</button>' +
+      '<button data-act="down" aria-label="Move down">&#8595;</button><button data-act="rm" aria-label="Remove from queue">&#10005;</button></div>';
+    li.querySelector("span").textContent = seg(k).title;
+    if (st !== "active") { li.classList.add("gone"); li.querySelector(".st").textContent = st; }
+    if (cur && cur.key === k) li.classList.add("now");
+    li.querySelectorAll("button").forEach(b => b.hidden = locked);
+    const swap = j => { if (j < 0 || j >= SHOWN_Q.length || stateOf(SHOWN_Q[j]) !== "active" || inSess(SHOWN_Q[j])) return;
+      [SHOWN_Q[j], SHOWN_Q[i]] = [SHOWN_Q[i], SHOWN_Q[j]]; queue = SHOWN_Q.filter(x => queue.includes(x)); persist(); render(); };
+    li.querySelector("[data-act=up]").onclick = () => swap(i - 1);
+    li.querySelector("[data-act=down]").onclick = () => swap(i + 1);
+    li.querySelector("[data-act=rm]").onclick = () => { choices[sid(k)] = { decision: "skip", at: new Date().toISOString() }; persist(); render(); };
+    li.dataset.k = k; ol.appendChild(li);
+  });
+  $("qempty").hidden = SHOWN_Q.length > 0;
+  const waiting = queue.filter(k => !inSess(k)).length;
+  $("play").hidden = !!sess && !waiting;
+  $("play").disabled = !IDX || !waiting;
+  $("play").textContent = sess ? "Play my new picks next" : "Play my picks";
+}
+
+// ---- playback: one stitched track, chapters inside it ----
+function chapterAt(t) {
+  const cs = sess.chapters;
+  for (let i = cs.length - 1; i >= 0; i--) if (t >= cs[i].start - 0.02) return Object.assign({ i }, cs[i]);
+  return Object.assign({ i: 0 }, cs[0]);
+}
+function startSession(keys) {
+  const r = Mp3Slice.stitch(IDX, keys.map(k => ({ key: k, start: seg(k).start, end: seg(k).end })));
+  if (sess) URL.revokeObjectURL(sess.url);
+  sess = { chapters: r.chapters, duration: r.duration, url: URL.createObjectURL(new Blob([r.bytes], { type: "audio/mpeg" })), last: -1 };
+  P.chapters = r.chapters; ev("stitched", { keys, duration: +r.duration.toFixed(3), bytes: r.bytes.length });
+  a.src = sess.url; $("player").hidden = false; render();
+  return a.play().then(() => ev("playing-start"), () => say("Tap Pause/Play to start (the browser blocked sound)."));
+}
+$("play").onclick = () => {
+  const fresh = queue.filter(k => !inSess(k));
+  if (!fresh.length) return;
+  if (!sess || a.ended || sess.done) return startSession(queue.slice());
+  sess.pendingNext = true; say("Your new picks play after the current track.");   // never cut the track he is in
+};
+function finish() {
+  // Read the promise BEFORE sess is cleared: "Play my new picks next" set sess.pendingNext, and the page
+  // told him they would play after this track (a review caught that this used to check a flag nothing set).
+  const promised = !!sess.pendingNext;
+  for (const c of sess.chapters) retire(c.key, "played");
+  sess.done = true; a.pause(); ev("done"); P.done = true;
+  const more = queue.length;
+  sess = null; render();
+  if (more && promised) { ev("continue", { keys: queue.slice() }); say(""); return startSession(queue.slice()); }
+  say(more ? "Done. You have new picks waiting." : "Done. That was everything you picked.");
+  $("player").hidden = true;
+}
+function tick() {                         // bookkeeping only: the AUDIO never depends on this running on time
+  if (!sess) return;
+  const t = a.currentTime, c = chapterAt(t);
+  for (const x of sess.chapters) if (x.end <= t - 0.05) retire(x.key, "played");   // crossed its end
+  if (c.i !== sess.last) { sess.last = c.i; ev("chapter", { key: c.key }); setMeta(c); render(); }
+  $("np").textContent = "Pick " + (c.i + 1) + " of " + sess.chapters.length;
+  $("nt").textContent = seg(c.key).title;
+  const into = Math.max(0, t - c.start), len = c.end - c.start;
+  $("bar").style.width = Math.min(100, 100 * into / len) + "%";
+  $("tin").textContent = fmt(into); $("tleft").textContent = fmt(-(len - into));
+  $("pp").textContent = a.paused ? "Play" : "Pause"; $("pp").setAttribute("aria-label", a.paused ? "Play" : "Pause");
+  if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && isFinite(a.duration)) {
+    try { navigator.mediaSession.setPositionState({ duration: a.duration, position: Math.min(t, a.duration), playbackRate: a.playbackRate }); } catch (e) {}
+  }
+}
+function seekBy(d) { if (!sess) return; a.currentTime = Math.max(0, Math.min(sess.duration - 0.05, a.currentTime + d)); ev("seekBy", { d }); tick(); }
+function next() {
+  if (!sess) return;
+  const c = chapterAt(a.currentTime); retire(c.key, "next");
+  ev("next", { from: c.key });
+  if (c.i + 1 < sess.chapters.length) { a.currentTime = sess.chapters[c.i + 1].start; if (a.paused) a.play(); tick(); }
+  else finish();
+}
+function togglePlay() { if (!sess) return; if (a.paused) a.play(); else a.pause(); ev(a.paused ? "pause" : "play"); tick(); }
+$("back").onclick = () => seekBy(-10); $("fwd").onclick = () => seekBy(10);
+$("next").onclick = next; $("pp").onclick = togglePlay;
+a.addEventListener("timeupdate", tick); a.addEventListener("play", tick); a.addEventListener("pause", tick);
+a.addEventListener("ended", () => { if (sess) finish(); });
+
+// Lock screen / headphones / keyboard media keys. The OS calls these when he taps its own buttons.
+function setMeta(c) {
+  if (!("mediaSession" in navigator)) return;
+  navigator.mediaSession.metadata = new MediaMetadata({ title: seg(c.key).title, artist: $("epshow").textContent,
+    album: "Pick " + (c.i + 1) + " of " + sess.chapters.length });
+}
+const MS = { play: () => a.play(), pause: () => a.pause(), seekbackward: () => seekBy(-10), seekforward: () => seekBy(10), nexttrack: next };
+P.ms = MS;
+if ("mediaSession" in navigator) for (const [k, f] of Object.entries(MS)) { try { navigator.mediaSession.setActionHandler(k, f); } catch (e) {} }
+
+// ---- episodes: imported from Files, kept on this phone (IndexedDB) ----
+// An episode PACKAGE is two files: the audio and its segments JSON. The JSON carries `audioSha256`,
+// the fingerprint of the exact audio its times were cut from. Copies of an episode differ (dynamic
+// ads), so a mismatched audio file is REFUSED rather than played at the wrong words.
+const capOn = new URLSearchParams(location.search).has("capture");
+const DBN = "podcast-picks", ST = "episodes", LAST = "podcast-picks/last";
+const db = () => new Promise((res, rej) => { const r = indexedDB.open(DBN, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore(ST, { keyPath: "id" }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(ST, mode), s = t.objectStore(ST);
+  const r = fn(s); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
+const allEps = () => tx("readonly", s => s.getAll()).then(xs => xs.filter(x => x.id !== "__state__"));
+const getEp = id => tx("readonly", s => s.get(id)), putEp = ep => tx("readwrite", s => s.put(ep)), putState = putEp;
+const msg = m => $("msg").textContent = m || "";
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+
+// STRICT package validation. The audio hash only proves the audio matches the json; it says nothing
+// about whether the json itself is well-formed. Everything is checked and rebuilt from scratch, so no
+// unknown field reaches storage and no value can be anything but the type the page expects.
+function validateMeta(m, durationSec) {
+  const str = (v, max, req) => (v == null && !req) ? "" : (typeof v === "string" && v.length <= max && (!req || v.trim())) ? v : null;
+  if (!m || typeof m !== "object" || Array.isArray(m)) return { err: "not a JSON object" };
+  if (typeof m.audioSha256 !== "string" || !/^[0-9a-f]{64}$/.test(m.audioSha256)) return { err: "missing or malformed audioSha256" };
+  const out = { audioSha256: m.audioSha256 };
+  for (const [k, max] of [["show", 120], ["title", 200], ["sourceNote", 300]]) { const v = str(m[k], max); if (v === null) return { err: k + " is not short text" }; out[k] = v; }
+  if (m.episodeId != null) {
+    if (typeof m.episodeId !== "string" || !/^[A-Za-z0-9:._-]{1,120}$/.test(m.episodeId) || m.episodeId.startsWith("__")) return { err: "episodeId is invalid or reserved" };
+    out.episodeId = m.episodeId;
+  }
+  if (!Array.isArray(m.segments) || m.segments.length < 1 || m.segments.length > 60) return { err: "segments must be a list of 1 to 60" };
+  const keys = new Set(); out.segments = [];
+  for (const s of m.segments) {
+    if (!s || typeof s !== "object") return { err: "a segment is not an object" };
+    if (typeof s.key !== "string" || !/^[a-z0-9_-]{1,40}$/i.test(s.key) || keys.has(s.key)) return { err: "segment key missing, invalid or repeated" };
+    const title = str(s.title, 200, true), summary = str(s.summary, 2000);
+    if (title === null || summary === null) return { err: "segment " + s.key + " has a bad title or summary" };
+    if (![s.start, s.end].every(Number.isFinite) || s.start < 0 || s.end <= s.start || s.end > durationSec + 0.5) return { err: "segment " + s.key + " has times outside the audio" };
+    keys.add(s.key); out.segments.push({ key: s.key, title, summary, start: s.start, end: s.end });
+  }
+  return { meta: out };
+}
+
+async function importFiles(files) {
+  msg("");
+  const fs = [...files], jf = fs.find(f => /\.json$/i.test(f.name)), af = fs.find(f => /\.mp3$/i.test(f.name) || f.type === "audio/mpeg");
+  if (!jf || !af) return msg("Pick both files of the episode: the .mp3 and its .json.");
+  if (jf.size > 512 * 1024) return msg("That .json is too large to be an episode package.");
+  let raw; try { raw = JSON.parse(await jf.text()); } catch (e) { return msg("That .json file is not readable."); }
+  if (!raw || typeof raw.audioSha256 !== "string") return msg("That .json is not a Podcast Picks episode package.");
+  msg("Checking the audio...");
+  const buf = await af.arrayBuffer(), sha = hex(await crypto.subtle.digest("SHA-256", buf));
+  ev("import-check", { match: sha === raw.audioSha256 });
+  if (sha !== raw.audioSha256) return msg("This audio file is not the one these segments were cut from, so it was not added. Use the .mp3 that came with this .json.");
+  let idx; try { idx = Mp3Slice.scan(buf); } catch (e) { return msg("That audio file could not be read."); }
+  if (!idx.cbr) return msg("This episode uses variable bitrate, which this version cannot cut accurately.");
+  const v = validateMeta(raw, idx.count * idx.frameSec);
+  ev("validate", { ok: !v.err, err: v.err || null });
+  if (v.err) return msg("This episode package is damaged or not valid (" + v.err + "), so it was not added.");
+  const meta = v.meta, id = meta.episodeId || sha;
+  try { await putEp({ id, meta, audio: new Blob([buf], { type: "audio/mpeg" }), sha, added: new Date().toISOString() }); }
+  catch (e) { ev("store-failed", { err: String(e && e.name || e) }); return msg("The phone could not save this episode (" + (e && e.name === "QuotaExceededError" ? "not enough storage space" : (e && e.message) || "storage error") + "). Nothing was added."); }
+  localStorage.setItem(LAST, id); msg("Added: " + (meta.title || id)); ev("imported", { id });
+  await refreshList(); await openEp(id);
+}
+$("add").onclick = () => $("file").click();
+$("file").onchange = e => { importFiles(e.target.files); e.target.value = ""; };
+$("eps").onchange = e => { localStorage.setItem(LAST, e.target.value); openEp(e.target.value); };
+
+async function refreshList() {
+  const eps = await allEps(), sel = $("eps"); sel.innerHTML = "";
+  for (const ep of eps) { const o = document.createElement("option"); o.value = ep.id; o.textContent = (ep.meta.show ? ep.meta.show + ": " : "") + (ep.meta.title || ep.id); sel.appendChild(o); }
+  sel.hidden = eps.length < 2; return eps;
+}
+async function openEp(id) {
+  const ep = await getEp(id); if (!ep) return;
+  if (sess) { a.pause(); URL.revokeObjectURL(sess.url); sess = null; $("player").hidden = true; }
+  $("eps").value = id;
+  const j = ep.meta; SEGS = j.segments; EP = j.episodeId || ep.id; queue = (orders[EP] || []).slice();
+  SHOWN_CARDS = null; IDX = null;
+  $("epshow").textContent = j.show || ""; $("eptitle").textContent = j.title || ""; $("sub").textContent = j.sourceNote || "";
+  render(); say("Opening the episode...");
+  IDX = Mp3Slice.scan(await ep.audio.arrayBuffer());
+  say(""); ev("loaded", { frames: IDX.count, id }); P.loaded = true; render();
+}
+(async () => {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(p => { P.persisted = p; });
+  const st = await getEp("__state__"); if (st) { choices = st.choices || {}; orders = st.orders || {}; }
+  const eps = await refreshList();
+  if (!eps.length) { render(); say(""); msg("No episodes yet. Tap Add episode and pick the episode's .mp3 and .json from Files."); P.empty = true; return; }
+  const last = localStorage.getItem(LAST);
+  await openEp(eps.some(e => e.id === last) ? last : eps[0].id);
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => { P.sw = "registered"; }, e => { P.sw = "failed: " + e.message; });
+setInterval(() => { if (sess && !a.paused) tick(); }, 1000);     // keeps the display fresh; not load-bearing
+
+// Capture probe (only with ?capture): records the actual output so a separate transcriber can check
+// which words came out. Nothing is uploaded; the test reads it over the debugging connection.
+P.cap = { rate: 16000, chunks: [] };
+if (capOn) {
+  const ctx = new AudioContext({ sampleRate: 16000 }); P.capCtx = ctx;
+  const src = ctx.createMediaElementSource(a), sp = ctx.createScriptProcessor(4096, 1, 1);
+  sp.onaudioprocess = e => { if (!a.paused) P.cap.chunks.push(Array.from(e.inputBuffer.getChannelData(0), v => Math.round(Math.max(-1, Math.min(1, v)) * 32767))); };
+  src.connect(sp); sp.connect(ctx.destination); src.connect(ctx.destination);
+  a.addEventListener("play", () => ctx.resume());
+}
+</script></body></html>
