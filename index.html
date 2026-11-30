@@ -62,6 +62,7 @@ li.gone span{color:var(--muted)}.q .st{font-size:12px;color:var(--muted);font-st
 </div>
 <audio id="a" preload="auto"></audio>
 <div class="note">Plays only your picks, as one continuous track, so the phone's lock-screen controls work too. Next ends the current pick for good. Times come from this exact audio file.</div>
+<div class="note" id="ver">App version 4 · lock screen: Previous / Next</div>
 
 <script src="mp3slice.js"></script>
 <script>
@@ -319,7 +320,18 @@ async function openEp(id) {
   const last = localStorage.getItem(LAST);
   await openEp(eps.some(e => e.id === last) ? last : eps[0].id);
 })();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => { P.sw = "registered"; }, e => { P.sw = "failed: " + e.message; });
+// UPDATES IN ONE OPEN: ask for a fresh sw.js every time the app opens online, and when a new version takes
+// control, reload once so the new page is what he sees (otherwise iPhone kept showing the cached old page).
+// Never reload mid-playback; the next open picks it up instead.
+if ("serviceWorker" in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { P.sw = "registered"; r.update().catch(() => {}); }, e => { P.sw = "failed: " + e.message; });
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloaded || (sess && !a.paused)) return;
+    reloaded = true; location.reload();
+  });
+}
 setInterval(() => { if (sess && !a.paused) tick(); }, 1000);     // keeps the display fresh; not load-bearing
 
 // Capture probe (only with ?capture): records the actual output so a separate transcriber can check
