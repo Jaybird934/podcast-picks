@@ -216,7 +216,15 @@ function setMeta(c) {
   navigator.mediaSession.metadata = new MediaMetadata({ title: seg(c.key).title, artist: $("epshow").textContent,
     album: "Pick " + (c.i + 1) + " of " + sess.chapters.length });
 }
-const MS = { play: () => a.play(), pause: () => a.pause(), seekbackward: () => seekBy(-10), seekforward: () => seekBy(10), nexttrack: next };
+// LOCK SCREEN = Previous/Next (Jason's choice, 2026-11-29). iPhone's lock screen shows EITHER the ±10 s
+// buttons OR Previous/Next, never both, so the seek handlers are deliberately cleared; ±10 stays in the app.
+function prev() {
+  if (!sess) return;
+  const c = chapterAt(a.currentTime);
+  const to = (a.currentTime - c.start > 3 || c.i === 0) ? c.start : sess.chapters[c.i - 1].start;   // usual player rule
+  a.currentTime = to; ev("prev", { from: c.key, to: chapterAt(to).key }); if (a.paused) a.play(); tick();
+}
+const MS = { play: () => a.play(), pause: () => a.pause(), previoustrack: prev, nexttrack: next, seekbackward: null, seekforward: null };
 P.ms = MS;
 if ("mediaSession" in navigator) for (const [k, f] of Object.entries(MS)) { try { navigator.mediaSession.setActionHandler(k, f); } catch (e) {} }
 

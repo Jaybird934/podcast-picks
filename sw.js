@@ -1,7 +1,7 @@
 // Offline service worker: caches the APP CODE only. Episodes never pass through here; they are
 // imported from Files and kept in IndexedDB on the phone. Bump VERSION on every deploy so the
 // phone picks up the new code the next time it is online.
-const VERSION = "picks-offline-v2";
+const VERSION = "picks-offline-v3";
 const SHELL = ["./", "./index.html", "./mp3slice.js", "./manifest.webmanifest",
                "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
