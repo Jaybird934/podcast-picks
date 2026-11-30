@@ -1,0 +1,9 @@
+{
+  "shows": [
+    {
+      "key": "myshow",
+      "name": "Name of the show",
+      "rss": "https://example.com/the-shows-podcast-feed.xml"
+    }
+  ]
+}
